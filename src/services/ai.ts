@@ -92,7 +92,7 @@ ${
 
   try {
     const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash",
+      model: "gemini-3-pro",
       generationConfig: { responseMimeType: "application/json" },
     });
     const result = await model.generateContent([prompt, ...imageParts]);
@@ -106,7 +106,7 @@ ${
     console.log("Switching to fallback model (gemini-2.5-flash)...");
     try {
       const fallbackModel = genAI.getGenerativeModel({
-        model: "gemini-2.5-flash",
+        model: "gemini-3-flash",
         generationConfig: { responseMimeType: "application/json" },
       });
       const fallbackResult = await fallbackModel.generateContent([
