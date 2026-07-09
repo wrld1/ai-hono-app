@@ -7,6 +7,7 @@ npm install
 ```
 GEMINI_API_KEY=ваш_ключ_сюди
 ```
+```
 npm run dev
 ```
 open http://localhost:3000
