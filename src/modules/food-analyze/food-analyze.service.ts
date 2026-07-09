@@ -1,7 +1,8 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import "dotenv/config";
-import { buildFoodAnalysisPrompt } from "./prompts.js";
-import type { UserInfo } from "../types/user.js";
+import { aiResponseSchema } from "./dtos/ai-response.dto.js";
+import { buildFoodAnalysisPrompt } from "./food-analyze.prompts.js";
+import type { UserInfo } from "./types/food-analyze.types.js";
 
 export async function analyzeFood(
   imageBuffer: Buffer,
@@ -38,7 +39,8 @@ export async function analyzeFood(
       .replace(/```json\n?/g, "")
       .replace(/```/g, "")
       .trim();
-    return JSON.parse(text);
+    const parsedJSON = JSON.parse(text);
+    return aiResponseSchema.parse(parsedJSON);
   } catch (error: any) {
     console.error(
       "Gemini AI Error with primary model (gemini-3.5-flash):",
@@ -60,7 +62,8 @@ export async function analyzeFood(
         .replace(/```json\n?/g, "")
         .replace(/```/g, "")
         .trim();
-      return JSON.parse(text);
+      const parsedJSON = JSON.parse(text);
+      return aiResponseSchema.parse(parsedJSON);
     } catch (fallbackError: any) {
       console.error(
         "Gemini AI Error with fallback model:",

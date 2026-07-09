@@ -1,4 +1,4 @@
-import type { UserInfo } from "../types/user.js";
+import type { UserInfo } from "./types/food-analyze.types.js";
 
 export function buildFoodAnalysisPrompt(
   userInfo: UserInfo,
