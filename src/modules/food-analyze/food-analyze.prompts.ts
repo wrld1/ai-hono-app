@@ -6,33 +6,7 @@ export function buildFoodAnalysisPrompt(
 ): string {
   return `
 You are an expert nutritionist AI. Your task is to analyze the provided food image and estimate its nutritional value.
-You must strictly return a valid JSON object. Do not include markdown formatting like \`\`\`json. The JSON must follow this exact structure:
-
-{
-  "confidence": "low" | "medium" | "high",
-  "warnings": ["array of applicable strings from: poor_image_quality, multiple_dishes, hidden_ingredients, weight_estimation_uncertain"],
-  "medical_advice_requested": true or false,
-  "detected_food": [
-    {
-      "name": "string (in Ukrainian)",
-      "estimated_weight": "string (e.g. 150g)",
-      "estimated_weight_confidence": "low" | "medium" | "high",
-      "calories": 123,
-      "protein": 12,
-      "fat": 5,
-      "carbs": 20
-    }
-  ],
-  "total": {
-    "calories": 123,
-    "protein": 12,
-    "fat": 5,
-    "carbs": 20
-  },
-  "good_points": ["string (in Ukrainian)", "string"],
-  "bad_points": ["string (in Ukrainian)", "string"],
-  "personalized_summary": "string (in Ukrainian)"
-}
+You must strictly adhere to the provided JSON schema.
 
 User Profile Context:
 - Вік: ${userInfo.age || "Невідомо"}

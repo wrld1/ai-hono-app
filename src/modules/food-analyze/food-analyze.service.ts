@@ -31,10 +31,11 @@ export async function analyzeFood(
 
   try {
     const model = genAI.getGenerativeModel({
-      model: "gemini-3.5-flash",
+      model: "gemini-3.1-flash-lite",
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema: aiSchema,
+        temperature: 0.1,
       },
     });
     const result = await model.generateContent([prompt, ...imageParts]);
@@ -43,7 +44,7 @@ export async function analyzeFood(
     return aiResponseSchema.parse(parsedJSON);
   } catch (error: any) {
     console.error(
-      "Gemini AI Error with primary model (gemini-3.5-flash):",
+      "Gemini AI Error with primary model (gemini-3.1-flash-lite):",
       error.message,
     );
 
@@ -54,6 +55,7 @@ export async function analyzeFood(
         generationConfig: {
           responseMimeType: "application/json",
           responseSchema: aiSchema,
+          temperature: 0.1,
         },
       });
       const fallbackResult = await fallbackModel.generateContent([
