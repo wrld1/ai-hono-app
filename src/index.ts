@@ -1,7 +1,9 @@
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { analyzeFood, type UserInfo } from "./services/ai.js";
+import { analyzeFood } from "./services/ai.js";
+import { userInfoSchema } from "./dtos/user-info.dto.js";
+import type { UserInfo } from "./types/user.js";
 
 const app = new Hono();
 
@@ -24,9 +26,13 @@ app.post("/api/analyze", async (c) => {
     let userInfo: UserInfo = {};
     if (userInfoRaw) {
       try {
-        userInfo = JSON.parse(userInfoRaw);
+        const parsed = JSON.parse(userInfoRaw);
+        userInfo = userInfoSchema.parse(parsed);
       } catch (e) {
-        console.warn("Could not parse userInfo JSON, using empty profile.");
+        console.warn(
+          "Could not parse/validate userInfo JSON, using empty profile.",
+        );
+        userInfo = {};
       }
     }
 
@@ -55,7 +61,8 @@ app.post("/api/analyze", async (c) => {
     return c.json(analysisResult);
   } catch (error: unknown) {
     console.error("Analysis route error:", error);
-    const errorMessage = error instanceof Error ? error.message : "Internal server error";
+    const errorMessage =
+      error instanceof Error ? error.message : "Internal server error";
     return c.json({ error: errorMessage }, 500);
   }
 });
