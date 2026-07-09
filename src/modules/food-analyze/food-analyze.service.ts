@@ -3,6 +3,7 @@ import "dotenv/config";
 import { aiResponseSchema } from "./dtos/ai-response.dto.js";
 import { buildFoodAnalysisPrompt } from "./food-analyze.prompts.js";
 import type { UserInfo } from "./types/food-analyze.types.js";
+import { aiSchema } from "./food-analyze.schema.js";
 
 export async function analyzeFood(
   imageBuffer: Buffer,
@@ -31,14 +32,13 @@ export async function analyzeFood(
   try {
     const model = genAI.getGenerativeModel({
       model: "gemini-3.5-flash",
-      generationConfig: { responseMimeType: "application/json" },
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: aiSchema,
+      },
     });
     const result = await model.generateContent([prompt, ...imageParts]);
-    const text = result.response
-      .text()
-      .replace(/```json\n?/g, "")
-      .replace(/```/g, "")
-      .trim();
+    const text = result.response.text().trim();
     const parsedJSON = JSON.parse(text);
     return aiResponseSchema.parse(parsedJSON);
   } catch (error: any) {
@@ -51,17 +51,16 @@ export async function analyzeFood(
     try {
       const fallbackModel = genAI.getGenerativeModel({
         model: "gemini-2.5-flash",
-        generationConfig: { responseMimeType: "application/json" },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: aiSchema,
+        },
       });
       const fallbackResult = await fallbackModel.generateContent([
         prompt,
         ...imageParts,
       ]);
-      const text = fallbackResult.response
-        .text()
-        .replace(/```json\n?/g, "")
-        .replace(/```/g, "")
-        .trim();
+      const text = fallbackResult.response.text().trim();
       const parsedJSON = JSON.parse(text);
       return aiResponseSchema.parse(parsedJSON);
     } catch (fallbackError: any) {
