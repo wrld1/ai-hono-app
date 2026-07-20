@@ -12,6 +12,9 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(8 * 1024 * 1024),
+  IMAGE_MAX_DIMENSION: z.coerce.number().int().positive().default(1280),
+  IMAGE_JPEG_QUALITY: z.coerce.number().int().min(1).max(100).default(85),
+  IMAGE_MAX_PIXELS: z.coerce.number().int().positive().default(50_000_000),
 });
 
 const parsed = envSchema.safeParse(process.env);

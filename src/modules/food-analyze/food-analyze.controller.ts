@@ -4,6 +4,10 @@ import { analyzeFood } from "./food-analyze.service.js";
 import { userInfoSchema } from "./dtos/analyze-request.dto.js";
 import { AnalyzeError } from "./errors/food-analyze.errors.js";
 import {
+  NORMALIZED_MIME_TYPE,
+  normalizeImage,
+} from "./image-normalization.js";
+import {
   assertDeclaredSizeWithinLimit,
   validateImageBuffer,
 } from "./image-validation.js";
@@ -46,16 +50,18 @@ foodAnalyzeController.post("/", async (c) => {
     const buffer = Buffer.from(arrayBuffer);
 
     const mimeType = await validateImageBuffer(buffer);
+    const normalized = await normalizeImage(buffer);
 
     console.log("Analyze request:", {
       mimeType,
       bytes: buffer.byteLength,
+      normalizedBytes: normalized.byteLength,
       hasCorrection: Boolean(correctionPrompt),
     });
 
     const analysisResult = await analyzeFood(
-      buffer,
-      mimeType,
+      normalized,
+      NORMALIZED_MIME_TYPE,
       userInfo,
       correctionPrompt,
     );
