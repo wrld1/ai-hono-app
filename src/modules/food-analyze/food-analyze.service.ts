@@ -1,94 +1,97 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import "dotenv/config";
-import { aiResponseSchema } from "./dtos/ai-response.dto.js";
+import {
+  GoogleGenerativeAI,
+  GoogleGenerativeAIAbortError,
+  GoogleGenerativeAIFetchError,
+  type Part,
+} from "@google/generative-ai";
+import { config } from "../../config.js";
+import {
+  aiResponseSchema,
+  type AIResponseDTO,
+} from "./dtos/ai-response.dto.js";
+import {
+  ResponseValidationError,
+  TransportError,
+} from "./errors/food-analyze.errors.js";
 import { buildFoodAnalysisPrompt } from "./food-analyze.prompts.js";
-import type { UserInfo } from "./types/food-analyze.types.js";
 import { aiSchema } from "./food-analyze.schema.js";
+import type { UserInfo } from "./types/food-analyze.types.js";
+
+const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
+
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function asTransportError(error: unknown): TransportError | null {
+  if (error instanceof GoogleGenerativeAIFetchError) {
+    return RETRYABLE_STATUSES.has(error.status ?? 0)
+      ? new TransportError(error.status, error)
+      : null;
+  }
+  if (error instanceof GoogleGenerativeAIAbortError) {
+    return new TransportError(undefined, error);
+  }
+  return null;
+}
+
+async function callModel(
+  model: string,
+  parts: Part[],
+  temperature: number,
+): Promise<AIResponseDTO> {
+  let text: string;
+  try {
+    const result = await genAI
+      .getGenerativeModel(
+        {
+          model,
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: aiSchema,
+            temperature,
+          },
+        },
+        { timeout: config.GEMINI_TIMEOUT_MS },
+      )
+      .generateContent(parts);
+
+    text = result.response.text();
+  } catch (error) {
+    throw asTransportError(error) ?? error;
+  }
+
+  try {
+    return aiResponseSchema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new ResponseValidationError(error);
+  }
+}
 
 export async function analyzeFood(
   imageBuffer: Buffer,
   mimeType: string,
   userInfo: UserInfo,
   correctionPrompt?: string,
-) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("API Key is missing. Cannot process AI request.");
-  }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-
-  const prompt = buildFoodAnalysisPrompt(userInfo, correctionPrompt);
-
-  const imageParts = [
-    {
-      inlineData: {
-        data: imageBuffer.toString("base64"),
-        mimeType: mimeType,
-      },
-    },
+): Promise<AIResponseDTO> {
+  const parts: Part[] = [
+    { text: buildFoodAnalysisPrompt(userInfo, correctionPrompt) },
+    { inlineData: { data: imageBuffer.toString("base64"), mimeType } },
   ];
 
   try {
-    const model = genAI.getGenerativeModel({
-      model: "gemini-3.1-flash-lite",
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: aiSchema,
-        temperature: 0.1,
-      },
-    });
-    const result = await model.generateContent([prompt, ...imageParts]);
-    const text = result.response.text().trim();
-    const parsedJSON = JSON.parse(text);
-    return aiResponseSchema.parse(parsedJSON);
-  } catch (error: any) {
-    console.error(
-      "Gemini AI Error with primary model (gemini-3.1-flash-lite):",
-      error.message,
-    );
-
-    console.log("Switching to fallback model (gemini-2.5-flash)...");
-    try {
-      const fallbackModel = genAI.getGenerativeModel({
-        model: "gemini-2.5-flash",
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseSchema: aiSchema,
-          temperature: 0.1,
-        },
-      });
-      const fallbackResult = await fallbackModel.generateContent([
-        prompt,
-        ...imageParts,
-      ]);
-      const text = fallbackResult.response.text().trim();
-      const parsedJSON = JSON.parse(text);
-      return aiResponseSchema.parse(parsedJSON);
-    } catch (fallbackError: any) {
-      console.error(
-        "Gemini AI Error with fallback model:",
-        fallbackError.message,
-      );
-
-      const errorStr = fallbackError.toString();
-      if (
-        errorStr.includes("503") ||
-        errorStr.includes("overloaded") ||
-        errorStr.includes("high demand")
-      ) {
-        throw new Error(
-          "Сервери AI зараз перевантажені через високий попит. Будь ласка, спробуйте пізніше.",
-        );
-      } else if (errorStr.includes("404")) {
-        throw new Error(
-          "Модель AI тимчасово недоступна. Будь ласка, перевірте налаштування.",
-        );
-      } else {
-        throw new Error(
-          "Не вдалося проаналізувати страву через помилку AI-сервісу.",
-        );
-      }
+    return await callModel(config.MODEL_PRIMARY, parts, 0.1);
+  } catch (error) {
+    if (error instanceof ResponseValidationError) {
+      console.warn(`Schema mismatch on ${config.MODEL_PRIMARY}, retrying.`);
+      return callModel(config.MODEL_PRIMARY, parts, 0);
     }
+
+    if (error instanceof TransportError) {
+      console.warn(
+        `${error.message} Falling back to ${config.MODEL_FALLBACK}.`,
+      );
+      return callModel(config.MODEL_FALLBACK, parts, 0.1);
+    }
+
+    throw error;
   }
 }

@@ -1,0 +1,27 @@
+import "dotenv/config";
+import { z } from "zod";
+
+const envSchema = z.object({
+  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  PORT: z.coerce.number().int().positive().default(3000),
+  MODEL_PRIMARY: z.string().min(1).default("gemini-3.1-flash-lite"),
+  MODEL_FALLBACK: z.string().min(1).default("gemini-2.5-flash"),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(25_000),
+  MAX_IMAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(8 * 1024 * 1024),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error(
+    "Invalid environment configuration:",
+    z.flattenError(parsed.error).fieldErrors,
+  );
+  process.exit(1);
+}
+
+export const config = parsed.data;

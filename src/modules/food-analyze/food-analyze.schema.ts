@@ -1,8 +1,4 @@
-import {
-  GoogleGenerativeAI,
-  SchemaType,
-  type Schema,
-} from "@google/generative-ai";
+import { SchemaType, type Schema } from "@google/generative-ai";
 
 export const aiSchema: Schema = {
   type: SchemaType.OBJECT,

@@ -1,9 +1,19 @@
 import { Hono } from "hono";
+import { config } from "../../config.js";
 import { analyzeFood } from "./food-analyze.service.js";
 import { userInfoSchema } from "./dtos/analyze-request.dto.js";
+import { AnalyzeError } from "./errors/food-analyze.errors.js";
+import {
+  assertDeclaredSizeWithinLimit,
+  validateImageBuffer,
+} from "./image-validation.js";
 import type { UserInfo } from "./types/food-analyze.types.js";
 
 export const foodAnalyzeController = new Hono();
+
+foodAnalyzeController.get("/limits", (c) =>
+  c.json({ maxImageBytes: config.MAX_IMAGE_BYTES }),
+);
 
 foodAnalyzeController.post("/", async (c) => {
   try {
@@ -14,13 +24,15 @@ foodAnalyzeController.post("/", async (c) => {
       return c.json({ error: "No valid image file uploaded." }, 400);
     }
 
+    assertDeclaredSizeWithinLimit(image.size);
+
     const userInfoRaw = body["userInfo"] as string;
     let userInfo: UserInfo = {};
     if (userInfoRaw) {
       try {
         const parsed = JSON.parse(userInfoRaw);
         userInfo = userInfoSchema.parse(parsed);
-      } catch (e) {
+      } catch {
         console.warn(
           "Could not parse/validate userInfo JSON, using empty profile.",
         );
@@ -30,18 +42,16 @@ foodAnalyzeController.post("/", async (c) => {
 
     const correctionPrompt = body["correctionPrompt"] as string | undefined;
 
-    console.log("=== Received Request Data ===");
-    console.log("UserInfo:", userInfo);
-    console.log("CorrectionPrompt:", correctionPrompt || "None");
-    console.log("Image Details:", {
-      name: image.name,
-      type: image.type,
-      size: image.size,
-    });
-    console.log("=============================");
     const arrayBuffer = await image.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
-    const mimeType = image.type || "image/jpeg";
+
+    const mimeType = await validateImageBuffer(buffer);
+
+    console.log("Analyze request:", {
+      mimeType,
+      bytes: buffer.byteLength,
+      hasCorrection: Boolean(correctionPrompt),
+    });
 
     const analysisResult = await analyzeFood(
       buffer,
@@ -52,9 +62,15 @@ foodAnalyzeController.post("/", async (c) => {
 
     return c.json(analysisResult);
   } catch (error: unknown) {
+    if (error instanceof AnalyzeError) {
+      console.warn(`${error.name}:`, error.message);
+      return c.json({ error: error.userMessage }, error.httpStatus);
+    }
+
     console.error("Analysis route error:", error);
-    const errorMessage =
-      error instanceof Error ? error.message : "Internal server error";
-    return c.json({ error: errorMessage }, 500);
+    return c.json(
+      { error: "Не вдалося проаналізувати страву через помилку сервісу." },
+      500,
+    );
   }
 });
