@@ -13,8 +13,13 @@ import {
   ResponseValidationError,
   TransportError,
 } from "./errors/food-analyze.errors.js";
+import {
+  enrichAnalysis,
+  type AnalysisResult,
+} from "./food-analyze.enrichment.js";
 import { buildFoodAnalysisPrompt } from "./food-analyze.prompts.js";
 import { aiSchema } from "./food-analyze.schema.js";
+import { calculateDailyNorm } from "./nutrition/daily-norm.js";
 import type { UserInfo } from "./types/food-analyze.types.js";
 
 const genAI = new GoogleGenerativeAI(config.GEMINI_API_KEY);
@@ -66,17 +71,7 @@ async function callModel(
   }
 }
 
-export async function analyzeFood(
-  imageBuffer: Buffer,
-  mimeType: string,
-  userInfo: UserInfo,
-  correctionPrompt?: string,
-): Promise<AIResponseDTO> {
-  const parts: Part[] = [
-    { text: buildFoodAnalysisPrompt(userInfo, correctionPrompt) },
-    { inlineData: { data: imageBuffer.toString("base64"), mimeType } },
-  ];
-
+async function requestAnalysis(parts: Part[]): Promise<AIResponseDTO> {
   try {
     return await callModel(config.MODEL_PRIMARY, parts, 0.1);
   } catch (error) {
@@ -94,4 +89,22 @@ export async function analyzeFood(
 
     throw error;
   }
+}
+
+export async function analyzeFood(
+  imageBuffer: Buffer,
+  mimeType: string,
+  userInfo: UserInfo,
+  correctionPrompt?: string,
+): Promise<AnalysisResult> {
+  const dailyNorm = calculateDailyNorm(userInfo);
+
+  const parts: Part[] = [
+    { text: buildFoodAnalysisPrompt(userInfo, dailyNorm, correctionPrompt) },
+    { inlineData: { data: imageBuffer.toString("base64"), mimeType } },
+  ];
+
+  const ai = await requestAnalysis(parts);
+
+  return enrichAnalysis(ai, userInfo, dailyNorm);
 }

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { config } from "../../config.js";
+import { PROMPT_VERSION } from "./food-analyze.prompts.js";
 import { analyzeFood } from "./food-analyze.service.js";
 import { userInfoSchema } from "./dtos/analyze-request.dto.js";
 import { AnalyzeError } from "./errors/food-analyze.errors.js";
@@ -53,10 +54,12 @@ foodAnalyzeController.post("/", async (c) => {
     const normalized = await normalizeImage(buffer);
 
     console.log("Analyze request:", {
+      promptVersion: PROMPT_VERSION,
       mimeType,
       bytes: buffer.byteLength,
       normalizedBytes: normalized.byteLength,
       hasCorrection: Boolean(correctionPrompt),
+      hasDailyNorm: Boolean(userInfo.weightKg && userInfo.heightCm),
     });
 
     const analysisResult = await analyzeFood(
@@ -65,6 +68,14 @@ foodAnalyzeController.post("/", async (c) => {
       userInfo,
       correctionPrompt,
     );
+
+    console.log("Analyze result:", {
+      promptVersion: analysisResult.prompt_version,
+      confidence: analysisResult.confidence,
+      warnings: analysisResult.warnings,
+      allergyAlerts: analysisResult.allergy_alerts.map((a) => a.allergen),
+      percentOfNorm: analysisResult.daily_norm?.percent_of_norm ?? null,
+    });
 
     return c.json(analysisResult);
   } catch (error: unknown) {
