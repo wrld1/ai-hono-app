@@ -19,6 +19,24 @@ export class ImageValidationError extends AnalyzeError {
   }
 }
 
+export class CorrectionValidationError extends AnalyzeError {
+  readonly httpStatus = 400;
+
+  constructor(readonly userMessage: string) {
+    super(userMessage);
+  }
+}
+
+export class AnalysisSessionNotFoundError extends AnalyzeError {
+  readonly httpStatus = 404;
+  readonly userMessage =
+    "Сесія аналізу застаріла. Зробіть новий аналіз, щоб продовжити виправлення.";
+
+  constructor(id: string) {
+    super(`Analysis session ${id} not found or expired.`);
+  }
+}
+
 export class ResponseValidationError extends AnalyzeError {
   readonly httpStatus = 502;
   readonly userMessage =

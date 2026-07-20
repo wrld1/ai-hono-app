@@ -15,6 +15,15 @@ const envSchema = z.object({
   IMAGE_MAX_DIMENSION: z.coerce.number().int().positive().default(1280),
   IMAGE_JPEG_QUALITY: z.coerce.number().int().min(1).max(100).default(85),
   IMAGE_MAX_PIXELS: z.coerce.number().int().positive().default(50_000_000),
+
+  ANALYSIS_SESSION_TTL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30 * 60_000),
+  ANALYSIS_SESSION_MAX_ENTRIES: z.coerce.number().int().positive().default(200),
+  CORRECTION_MAX_LENGTH: z.coerce.number().int().positive().default(300),
+  CORRECTION_MAX_TURNS: z.coerce.number().int().positive().default(5),
 });
 
 const parsed = envSchema.safeParse(process.env);

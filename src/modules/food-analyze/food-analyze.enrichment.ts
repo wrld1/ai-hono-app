@@ -13,6 +13,7 @@ import {
 
 export interface AnalysisResult extends AIResponseDTO {
   prompt_version: string;
+  analysis_id?: string;
   allergy_alerts: AllergyAlert[];
   daily_norm: {
     calories: number;

@@ -1,13 +1,13 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { config } from "../../config.js";
 import { PROMPT_VERSION } from "./food-analyze.prompts.js";
-import { analyzeFood } from "./food-analyze.service.js";
+import { analyzeFood, applyCorrection } from "./food-analyze.service.js";
 import { userInfoSchema } from "./dtos/analyze-request.dto.js";
-import { AnalyzeError } from "./errors/food-analyze.errors.js";
 import {
-  NORMALIZED_MIME_TYPE,
-  normalizeImage,
-} from "./image-normalization.js";
+  AnalyzeError,
+  CorrectionValidationError,
+} from "./errors/food-analyze.errors.js";
+import { NORMALIZED_MIME_TYPE, normalizeImage } from "./image-normalization.js";
 import {
   assertDeclaredSizeWithinLimit,
   validateImageBuffer,
@@ -16,9 +16,52 @@ import type { UserInfo } from "./types/food-analyze.types.js";
 
 export const foodAnalyzeController = new Hono();
 
+function handleAnalyzeError(c: Context, error: unknown) {
+  if (error instanceof AnalyzeError) {
+    console.warn(`${error.name}:`, error.message);
+    return c.json({ error: error.userMessage }, error.httpStatus);
+  }
+
+  console.error("Analysis route error:", error);
+  return c.json(
+    { error: "Не вдалося проаналізувати страву через помилку сервісу." },
+    500,
+  );
+}
+
 foodAnalyzeController.get("/limits", (c) =>
-  c.json({ maxImageBytes: config.MAX_IMAGE_BYTES }),
+  c.json({
+    maxImageBytes: config.MAX_IMAGE_BYTES,
+    correctionMaxLength: config.CORRECTION_MAX_LENGTH,
+    correctionMaxTurns: config.CORRECTION_MAX_TURNS,
+  }),
 );
+
+foodAnalyzeController.post("/:analysisId/correction", async (c) => {
+  const analysisId = c.req.param("analysisId");
+
+  try {
+    const body = await c.req.json<{ correctionText?: unknown }>();
+    const correctionText = body?.correctionText;
+
+    if (typeof correctionText !== "string") {
+      throw new CorrectionValidationError("Поле correctionText обов'язкове.");
+    }
+
+    const result = await applyCorrection(analysisId, correctionText);
+
+    console.log("Correction applied:", {
+      analysisId,
+      promptVersion: result.prompt_version,
+      confidence: result.confidence,
+      allergyAlerts: result.allergy_alerts.map((a) => a.allergen),
+    });
+
+    return c.json(result);
+  } catch (error) {
+    return handleAnalyzeError(c, error);
+  }
+});
 
 foodAnalyzeController.post("/", async (c) => {
   try {
@@ -79,15 +122,6 @@ foodAnalyzeController.post("/", async (c) => {
 
     return c.json(analysisResult);
   } catch (error: unknown) {
-    if (error instanceof AnalyzeError) {
-      console.warn(`${error.name}:`, error.message);
-      return c.json({ error: error.userMessage }, error.httpStatus);
-    }
-
-    console.error("Analysis route error:", error);
-    return c.json(
-      { error: "Не вдалося проаналізувати страву через помилку сервісу." },
-      500,
-    );
+    return handleAnalyzeError(c, error);
   }
 });
